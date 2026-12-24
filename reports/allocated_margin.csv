@@ -1,0 +1,2 @@
+metric,control,treatment,difference,relative_lift_pct,p_value,ci_lower,ci_upper
+Night allocated margin per assigned user,-5.405773831131601,-24.576829319446738,-19.171055488315137,,4.880992627371461e-174,-20.49997389469436,-17.842137081935913
