@@ -1,0 +1,513 @@
+﻿question_id,business_question,answer,sql_query,sql_file
+1,How many delivered orders are there after cleaning across all 16 weeks?,"316,981 delivered orders","-- Q1: Total delivered orders after cleaning
+
+SELECT
+    COUNT(*) AS total_delivered_orders
+FROM orders;",q01_delivered_orders.sql
+2,"What is the net GMV by city since launch, ranked?","1. Bengaluru - INR 32,123,771.74 | 2. Mumbai - INR 29,164,027.49 | 3. Gurugram - INR 17,017,372.66 | 4. Hyderabad - INR 16,815,852.52","-- Q2: Rank cities by net GMV since launch
+
+WITH city_revenue AS (
+    SELECT
+        city,
+        SUM(CAST(gmv AS DECIMAL(18, 2))) -
+        SUM(CAST(refund_amount AS DECIMAL(18, 2))) AS net_gmv
+    FROM orders
+    WHERE is_post_launch = TRUE
+    GROUP BY city
+)
+
+SELECT
+    RANK() OVER (ORDER BY net_gmv DESC) AS city_rank,
+    city,
+    net_gmv
+FROM city_revenue
+ORDER BY city_rank, city;",q02_city_net_gmv.sql
+3,What percentage of orders since launch are night orders?,16.89%,"-- Q3: Percentage of post-launch orders placed at night
+
+SELECT
+    COUNT(*) AS total_orders,
+
+    SUM(
+        CASE
+            WHEN hour_band = 'Night' THEN 1
+            ELSE 0
+        END
+    ) AS night_orders,
+
+    ROUND(
+        100.0 * SUM(
+            CASE
+                WHEN hour_band = 'Night' THEN 1
+                ELSE 0
+            END
+        ) / NULLIF(COUNT(*), 0),
+        2
+    ) AS night_order_share_pct
+
+FROM orders
+WHERE is_post_launch = TRUE;",q03_night_order_share.sql
+4,What is the average order value of night and day orders since launch?,Day - INR 575.30 | Night - INR 475.08,"-- Q4: Average order value by hour band since launch
+
+SELECT
+    hour_band,
+
+    COUNT(*) AS total_orders,
+
+    ROUND(SUM(gmv), 2) AS total_gmv,
+
+    ROUND(AVG(gmv), 2) AS average_order_value
+
+FROM orders
+
+WHERE is_post_launch = TRUE
+
+GROUP BY hour_band
+
+ORDER BY hour_band;",q04_average_order_value.sql
+5,What is the on-time delivery percentage for night and day orders since launch?,Day - 66.58% | Night - 80.31%,"-- Q5: On-time delivery percentage since launch
+
+WITH delivery_summary AS (
+
+    SELECT
+        hour_band,
+
+        COUNT(*) AS total_orders,
+
+        COUNT(
+            CASE
+                WHEN delivered_minutes <= promised_minutes
+                THEN 1
+            END
+        ) AS on_time_orders,
+
+        ROUND(
+            AVG(delivered_minutes), 2
+        ) AS avg_delivery_minutes
+
+    FROM orders
+
+    WHERE is_post_launch = TRUE
+
+    GROUP BY hour_band
+)
+
+SELECT
+    hour_band,
+    total_orders,
+    on_time_orders,
+    avg_delivery_minutes,
+
+    ROUND(
+        100.0 * on_time_orders /
+        NULLIF(total_orders, 0),
+        2
+    ) AS on_time_pct
+
+FROM delivery_summary
+
+ORDER BY hour_band;",q05_on_time_delivery.sql
+6,"What is the contribution margin per night and day order since launch, including empty store-nights?",Day - INR 97.17 | Night - INR -21.52,"-- Calculate contribution margin by city and hour band
+
+CREATE OR REPLACE VIEW city_band_margin AS
+
+WITH order_totals AS (
+
+    SELECT
+        o.city,
+        o.hour_band,
+
+        COUNT(*) AS order_count,
+
+        SUM(
+            c.gross_margin_on_goods *
+            (o.gmv - o.discount)
+            + o.delivery_fee
+            - r.rider_cost_per_order
+            - c.packaging_cost_per_order
+        ) AS contribution
+
+    FROM orders o
+
+    INNER JOIN rider_rates r
+        ON o.order_hour = r.hour
+
+    CROSS JOIN costs c
+
+    WHERE o.is_post_launch = TRUE
+
+    GROUP BY
+        o.city,
+        o.hour_band
+),
+
+store_nights AS (
+
+    SELECT
+        s.city,
+        s.store_id,
+        d.night_date,
+
+        c.night_store_cost_per_store_per_night_inr
+            AS store_cost
+
+    FROM stores s
+
+    CROSS JOIN generate_series(
+        DATE '2026-09-28',
+        DATE '2026-11-22',
+        INTERVAL 1 DAY
+    ) AS d(night_date)
+
+    CROSS JOIN costs c
+
+    WHERE s.night_enabled = TRUE
+),
+
+entries AS (
+
+    SELECT
+        city,
+        hour_band,
+        order_count,
+        contribution
+
+    FROM order_totals
+
+    UNION ALL
+
+    SELECT
+        city,
+        'Night' AS hour_band,
+        0 AS order_count,
+        -store_cost AS contribution
+
+    FROM store_nights
+)
+
+SELECT
+    city,
+    hour_band,
+
+    SUM(order_count) AS total_orders,
+
+    SUM(contribution) AS total_cm
+
+FROM entries
+
+GROUP BY
+    city,
+    hour_band;
+
+-- Q6: Contribution margin per order since launch
+
+SELECT
+    hour_band,
+
+    CAST(SUM(total_orders) AS BIGINT) AS total_orders,
+
+    ROUND(
+        SUM(total_cm),
+        2
+    ) AS total_contribution_margin,
+
+    ROUND(
+        SUM(total_cm) /
+        NULLIF(SUM(total_orders), 0),
+        2
+    ) AS cm_per_order
+
+FROM city_band_margin
+
+GROUP BY hour_band
+
+ORDER BY hour_band;",q06_contribution_margin.sql
+7,Which city has the most negative contribution margin per night order?,Hyderabad - INR -52.14 per night order,"-- Calculate contribution margin by city and hour band
+
+CREATE OR REPLACE VIEW city_band_margin AS
+
+WITH order_totals AS (
+
+    SELECT
+        o.city,
+        o.hour_band,
+
+        COUNT(*) AS order_count,
+
+        SUM(
+            c.gross_margin_on_goods *
+            (o.gmv - o.discount)
+            + o.delivery_fee
+            - r.rider_cost_per_order
+            - c.packaging_cost_per_order
+        ) AS contribution
+
+    FROM orders o
+
+    INNER JOIN rider_rates r
+        ON o.order_hour = r.hour
+
+    CROSS JOIN costs c
+
+    WHERE o.is_post_launch = TRUE
+
+    GROUP BY
+        o.city,
+        o.hour_band
+),
+
+store_nights AS (
+
+    SELECT
+        s.city,
+        s.store_id,
+        d.night_date,
+
+        c.night_store_cost_per_store_per_night_inr
+            AS store_cost
+
+    FROM stores s
+
+    CROSS JOIN generate_series(
+        DATE '2026-09-28',
+        DATE '2026-11-22',
+        INTERVAL 1 DAY
+    ) AS d(night_date)
+
+    CROSS JOIN costs c
+
+    WHERE s.night_enabled = TRUE
+),
+
+entries AS (
+
+    SELECT
+        city,
+        hour_band,
+        order_count,
+        contribution
+
+    FROM order_totals
+
+    UNION ALL
+
+    SELECT
+        city,
+        'Night' AS hour_band,
+        0 AS order_count,
+        -store_cost AS contribution
+
+    FROM store_nights
+)
+
+SELECT
+    city,
+    hour_band,
+
+    SUM(order_count) AS total_orders,
+
+    SUM(contribution) AS total_cm
+
+FROM entries
+
+GROUP BY
+    city,
+    hour_band;
+
+-- Q7: City with the lowest contribution margin per night order
+
+SELECT
+    city,
+
+    CAST(total_orders AS BIGINT) AS night_orders,
+
+    ROUND(
+        total_cm,
+        2
+    ) AS total_contribution_margin,
+
+    ROUND(
+        total_cm / total_orders,
+        2
+    ) AS cm_per_night_order
+
+FROM city_band_margin
+
+WHERE hour_band = 'Night'
+  AND total_orders > 0
+
+ORDER BY
+    total_cm / total_orders ASC,
+    city ASC
+
+LIMIT 1;",q07_worst_city.sql
+8,What percentage of night customers placed two or more night orders since launch?,85.72%,"-- Q8: Percentage of night customers with repeat orders
+
+WITH customer_orders AS (
+
+    SELECT
+        customer_id,
+        COUNT(*) AS night_orders
+
+    FROM orders
+
+    WHERE is_post_launch = TRUE
+      AND hour_band = 'Night'
+
+    GROUP BY customer_id
+)
+
+SELECT
+    COUNT(*) AS total_night_customers,
+
+    COUNT(
+        CASE
+            WHEN night_orders >= 2
+            THEN 1
+        END
+    ) AS repeat_customers,
+
+    ROUND(
+        100.0 * COUNT(
+            CASE
+                WHEN night_orders >= 2
+                THEN 1
+            END
+        ) / NULLIF(COUNT(*), 0),
+        2
+    ) AS night_repeat_rate_pct
+
+FROM customer_orders;",q08_night_repeat_rate.sql
+9,What is refunded GMV as a percentage of GMV for night and day orders since launch?,Day - 1.81% | Night - 2.72%,"-- Q9: Refunded GMV as a percentage of total GMV
+
+WITH refund_summary AS (
+
+    SELECT
+        hour_band,
+
+        SUM(
+            CAST(gmv AS DECIMAL(18, 2))
+        ) AS total_gmv,
+
+        SUM(
+            CAST(refund_amount AS DECIMAL(18, 2))
+        ) AS refunded_gmv
+
+    FROM orders
+
+    WHERE is_post_launch = TRUE
+
+    GROUP BY hour_band
+)
+
+SELECT
+    hour_band,
+    total_gmv,
+    refunded_gmv,
+
+    ROUND(
+        100.0 * refunded_gmv /
+        NULLIF(total_gmv, 0),
+        2
+    ) AS refund_rate_pct
+
+FROM refund_summary
+
+ORDER BY hour_band;",q09_refund_rate.sql
+10,How many duplicate order rows were removed?,"3,702 rows","-- Q10: Duplicate transaction rows removed before test filtering
+
+SELECT
+    COUNT(*) AS raw_rows,
+
+    COUNT(DISTINCT order_id) AS unique_transaction_ids,
+
+    COUNT(*) - COUNT(DISTINCT order_id)
+        AS duplicate_rows_removed
+
+FROM raw_orders;",q10_duplicate_orders.sql
+11,How many raw rows contain UTC timestamps?,"102,224 rows","-- Q11: Count raw transaction timestamps recorded in UTC
+
+SELECT
+    COUNT(*) AS raw_utc_rows
+
+FROM raw_orders
+
+WHERE created_at LIKE '%Z';",q11_utc_timestamps.sql
+12,"What are night orders per assigned user in the free-delivery and control groups since launch, and the percentage lift?",Free delivery - 0.746706 | Control - 0.650129 | Lift - 14.85%,"-- Q12: Night orders per assigned user and percentage lift
+
+WITH night_orders AS (
+
+    SELECT
+        customer_id,
+        COUNT(*) AS order_count
+
+    FROM orders
+
+    WHERE is_post_launch = TRUE
+      AND hour_band = 'Night'
+
+    GROUP BY customer_id
+),
+
+user_activity AS (
+
+    SELECT
+        e.customer_id,
+        e.experiment_group,
+        COALESCE(n.order_count, 0) AS night_order_count
+
+    FROM experiment e
+
+    LEFT JOIN night_orders n
+        ON e.customer_id = n.customer_id
+),
+
+group_summary AS (
+
+    SELECT
+        experiment_group,
+
+        COUNT(*) AS assigned_users,
+
+        SUM(night_order_count) AS total_night_orders,
+
+        AVG(night_order_count) AS orders_per_user
+
+    FROM user_activity
+
+    GROUP BY experiment_group
+),
+
+comparison AS (
+
+    SELECT
+        MAX(
+            CASE
+                WHEN experiment_group = 'free_delivery'
+                THEN orders_per_user
+            END
+        ) AS treatment_rate,
+
+        MAX(
+            CASE
+                WHEN experiment_group = 'control'
+                THEN orders_per_user
+            END
+        ) AS control_rate
+
+    FROM group_summary
+)
+
+SELECT
+    ROUND(treatment_rate, 6)
+        AS free_delivery_orders_per_user,
+
+    ROUND(control_rate, 6)
+        AS control_orders_per_user,
+
+    ROUND(
+        100.0 * (treatment_rate - control_rate)
+        / NULLIF(control_rate, 0),
+        2
+    ) AS lift_pct
+
+FROM comparison;",q12_experiment_lift.sql
