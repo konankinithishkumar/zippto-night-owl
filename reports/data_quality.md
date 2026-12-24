@@ -276,3 +276,45 @@ delivered night orders.
 - Unaccounted records: 0
 - Observation period: 3 August to 22 November 2026
 - Launch date: 28 September 2026
+
+## 11. Automated Testing and Export Validation
+
+The cleaning pipeline was validated using Python's
+unittest framework.
+
+| Test category         | Tests | Passed |
+| --------------------- | ----: | -----: |
+| Timestamp conversion  |     3 |      3 |
+| Business boundaries   |     2 |      2 |
+| Duplicate handling    |     2 |      2 |
+| Transaction filtering |     1 |      1 |
+| Refund reconciliation |     4 |      4 |
+| Dataset regression    |     1 |      1 |
+| Total                 |    13 |     13 |
+
+Controlled test cases covered midnight rollover,
+launch boundaries, conflicting duplicates, overlapping
+test and cancelled records, partial refunds, full refunds,
+excessive refunds and orphan refunds.
+
+The cleaned dataset was exported in Parquet format
+using PyArrow and Snappy compression.
+
+Round-trip validation confirmed that the exported
+dataset preserved the original validated DataFrame's
+values, column names and data types.
+
+### Final Export
+
+| Metric                 |           Result |
+| ---------------------- | ---------------: |
+| Delivered orders       |          316,981 |
+| Columns                |               23 |
+| File size              |         9.48 MiB |
+| Duplicate order IDs    |                0 |
+| Reconciled refunds     |           10,005 |
+| Total refund amount    | INR 3,374,553.45 |
+| Automated tests passed |            13/13 |
+
+The regression test requires the cleaned Parquet file.
+Run the cleaning pipeline before executing the test suite.
