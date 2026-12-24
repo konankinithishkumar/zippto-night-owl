@@ -330,3 +330,96 @@ print("\nCity labels including whitespace")
 
 for city in sorted(orders["city"].unique()):
     print(repr(city))
+city_mapping = {
+    "bengaluru": "Bengaluru",
+    "bangalore": "Bengaluru",
+    "blr": "Bengaluru",
+    "mumbai": "Mumbai",
+    "bombay": "Mumbai",
+    "gurugram": "Gurugram",
+    "gurgaon": "Gurugram",
+    "hyderabad": "Hyderabad",
+    "hyd": "Hyderabad"
+}
+
+city_normalized = orders["city"].str.strip().str.lower()
+
+city_clean = city_normalized.map(city_mapping)
+
+print("\nCity standardization")
+
+print("Unique cities before cleaning:",
+      orders["city"].nunique())
+
+print("Unique cities after cleaning:",
+      city_clean.nunique())
+
+print("Unmapped city records:",
+      city_clean.isna().sum())
+
+print("Rows requiring city correction:",
+      (orders["city"] != city_clean).sum())
+
+print("\nStandardized city distribution")
+
+print(city_clean.value_counts())
+print("\nStore and city validation")
+
+print("Duplicate store IDs:",
+      stores["store_id"].duplicated().sum())
+
+store_city_mapping = stores.set_index("store_id")["city"]
+
+expected_city = orders["store_id"].map(store_city_mapping)
+
+print("Orders with unknown stores:",
+      expected_city.isna().sum())
+
+city_mismatch = (
+    city_clean.notna() &
+    expected_city.notna() &
+    (city_clean != expected_city)
+)
+
+print("City mismatches with store data:",
+      city_mismatch.sum())
+print("\nFinal duplicate consistency check")
+
+duplicate_check["city_clean"] = city_clean
+
+business_columns = [
+    "customer_id",
+    "store_id",
+    "rider_id",
+    "city_clean",
+    "created_ist",
+    "status",
+    "gmv",
+    "discount",
+    "delivery_fee",
+    "promo_code",
+    "promised_minutes",
+    "delivered_minutes",
+    "is_test"
+]
+
+repeated_rows = duplicate_check[
+    duplicate_check.duplicated(
+        subset=["order_id"],
+        keep=False
+    )
+]
+
+field_counts = (
+    repeated_rows.groupby("order_id")[business_columns]
+    .nunique(dropna=False)
+)
+
+conflicts = field_counts > 1
+
+print("\nConflicts by column")
+
+print(conflicts.sum())
+
+print("\nOrder IDs with conflicting business data:",
+      conflicts.any(axis=1).sum())
