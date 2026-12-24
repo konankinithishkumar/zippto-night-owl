@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Virtual environment
+.venv/
+
+# Raw and intermediate datasets
+data/raw/
+data/processed/
+
+# Database files
+*.duckdb
+*.duckdb.wal
+
+# Environment variables
+.env
+
+# Streamlit secrets
+.streamlit/secrets.toml
