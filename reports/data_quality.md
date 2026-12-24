@@ -318,3 +318,51 @@ values, column names and data types.
 
 The regression test requires the cleaned Parquet file.
 Run the cleaning pipeline before executing the test suite.
+
+## 12. Financial Validation and Automated Testing
+
+The unit economics pipeline was validated through
+financial reconciliation and controlled test cases.
+
+### Store Cost Validation
+
+| Metric                           |        Result |
+| -------------------------------- | ------------: |
+| Night-enabled stores             |            16 |
+| Operating nights                 |            56 |
+| Eligible store-nights            |           896 |
+| Zero-order store-nights observed |             0 |
+| Total night operating cost       | INR 2,060,800 |
+
+A complete store-night calendar was generated using
+a cross join between eligible stores and operating dates.
+
+A synthetic zero-order store-night test confirmed that
+operating expenses remain included even when a store
+receives no orders.
+
+### Financial Reconciliation
+
+| Aggregation method         | Contribution margin (INR) |
+| -------------------------- | ------------------------: |
+| Order-level adjusted total |             13,398,800.33 |
+| Hour-band total            |             13,398,800.33 |
+| City-level total           |             13,398,800.33 |
+
+All three aggregation methods reconciled within the
+defined numerical tolerance.
+
+### Financial Test Coverage
+
+| Test category        | Passed |
+| -------------------- | -----: |
+| Order economics      |      4 |
+| Store economics      |      3 |
+| Break-even analysis  |      2 |
+| Financial regression |      1 |
+
+The complete project test suite passed all 23 tests,
+including 13 data cleaning tests and 10 financial tests.
+
+Financial regression tests require the processed
+datasets to be generated before test execution.
