@@ -129,3 +129,150 @@ Night orders are defined using the interval
 Launch cutoff: 28 September 2026, 00:00 IST.
 
 Rows removed during timestamp conversion: 0.
+
+## 6. City Standardization
+
+The raw dataset contained 13 city labels representing
+four operational cities.
+
+City names were standardized by removing whitespace,
+normalizing capitalization and mapping known aliases.
+
+| Metric                |   Count |
+| --------------------- | ------: |
+| Original city labels  |      13 |
+| Standardized cities   |       4 |
+| Records corrected     | 102,359 |
+| Unmapped cities       |       0 |
+| Store-city mismatches |       0 |
+
+The standardized city names were independently validated
+against the stores dimension.
+
+Rows removed during city standardization: 0.
+
+## 7. Duplicate Consistency Validation
+
+After timestamp and city standardization, all 2,569
+remaining duplicate pairs were compared across 13
+business attributes.
+
+No conflicting business attributes were identified.
+
+| Duplicate type             | Excess rows |
+| -------------------------- | ----------: |
+| Exact duplicates           |       1,133 |
+| Representation differences |       2,569 |
+| Total duplicates           |       3,702 |
+
+Decision: Retain one record per transaction ID after
+validating business-field consistency.
+
+## 8. Test Orders and Row Reconciliation
+
+The raw dataset contained 917 test records.
+After deduplication, 900 unique test transactions remained,
+including 870 delivered and 30 cancelled transactions.
+
+Seventeen excess test records were already accounted
+for during duplicate removal.
+
+| Cleaning stage         | Removed or separated | Remaining |
+| ---------------------- | -------------------: | --------: |
+| Raw dataset            |                    0 |   340,249 |
+| Duplicate removal      |                3,702 |   336,547 |
+| Test order removal     |                  900 |   335,647 |
+| Cancellation exclusion |                8,661 |   326,986 |
+| Refund separation      |               10,005 |   316,981 |
+
+Final delivered orders: 316,981.
+
+Refund transactions were retained separately for
+financial reconciliation.
+
+Validation confirmed zero unaccounted records,
+zero duplicate delivered order IDs and zero remaining
+test transactions.
+
+## 9. Relationship Integrity
+
+Primary key uniqueness and foreign key coverage were
+validated before combining transactional and supporting
+datasets.
+
+| Dimension  | Unique keys | Missing keys | Duplicate keys |
+| ---------- | ----------: | -----------: | -------------: |
+| Customers  |      42,000 |            0 |              0 |
+| Stores     |          28 |            0 |              0 |
+| Riders     |         240 |            0 |              0 |
+| Experiment |      42,000 |            0 |              0 |
+| Rider cost |          24 |            0 |              0 |
+
+All delivered orders matched valid customers, stores,
+riders and experiment assignments.
+
+All 24 hours had a corresponding positive rider cost.
+
+Experiment assignment coverage was verified in both
+directions. Every customer had exactly one assignment.
+
+1,666 assigned customers had no delivered orders across
+the observation period. These customers will be retained
+in the experiment analysis to preserve the randomized
+population.
+
+Rows removed: 0.
+
+## 10. Numerical and Business Rule Validation
+
+Financial values, delivery durations, customer chronology,
+night operations and experiment compliance were validated
+on cleaned delivered orders.
+
+| Validation                           | Violations |
+| ------------------------------------ | ---------: |
+| Non-positive GMV                     |          0 |
+| Negative discounts                   |          0 |
+| Discounts exceeding GMV              |          0 |
+| Negative delivery fees               |          0 |
+| Invalid delivery durations           |          0 |
+| Orders before customer signup        |          0 |
+| Night orders before launch           |          0 |
+| Night orders from disabled stores    |          0 |
+| Treatment night orders charged a fee |          0 |
+| Control night orders with zero fee   |          0 |
+
+No additional records were removed.
+
+### Delivery Performance
+
+Delivery promises vary by hour band.
+
+- Day orders have a 10-minute promise.
+- Night orders have a 15-minute promise.
+
+On-time performance is evaluated against each order's
+individual promised duration.
+
+Plausible extreme values were retained to avoid
+introducing selection bias.
+
+### Experiment Compliance
+
+All 15,754 observed treatment night orders received
+free delivery.
+
+All 13,589 observed control night orders incurred
+a delivery fee of INR 25.
+
+No fee compliance violations were observed among
+delivered night orders.
+
+### Final Dataset Summary
+
+- Raw transaction records: 340,249
+- Cleaned delivered orders: 316,981
+- Reconciled refund transactions: 10,005
+- Unaccounted records: 0
+- Observation period: 3 August to 22 November 2026
+- Launch date: 28 September 2026
