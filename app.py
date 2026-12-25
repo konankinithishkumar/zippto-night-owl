@@ -7,6 +7,8 @@ from dashboard.data_loader import load_dashboard_data
 from dashboard.styles import apply_styles
 from dashboard.unit_economics_page import render_unit_economics
 from dashboard.experiment_page import render_experiment_page
+from dashboard.customer_page import render_customer_page
+from dashboard.forecast_page import render_forecast_page
 from dashboard.metrics import (
     filter_data,
     filter_calendar,
@@ -37,7 +39,6 @@ CHART_CONFIG = {
     "responsive": True
 }
 
-
 def render_sidebar(metrics, calendar):
 
     with st.sidebar:
@@ -59,14 +60,17 @@ def render_sidebar(metrics, calendar):
             options=[
                 "Executive Overview",
                 "Unit Economics",
-                "Experiment Analysis"
+                "Experiment Analysis",
+                "Customer Behaviour",
+                "Demand Forecast"
             ],
             label_visibility="collapsed"
         )
 
-        if page == "Experiment Analysis":
+        st.divider()
 
-            st.divider()
+        # Experiment results use the entire randomized population
+        if page == "Experiment Analysis":
 
             st.caption("EXPERIMENT POPULATION")
 
@@ -84,8 +88,53 @@ def render_sidebar(metrics, calendar):
             st.write("28 Sep – 22 Nov 2026")
 
             return page, None, None, None, None, None
-        st.divider()
 
+        # Customer comparisons use complete observation periods
+        if page == "Customer Behaviour":
+
+            st.caption("CUSTOMER POPULATION")
+
+            st.write("All assigned customers")
+
+            st.caption(
+                "Includes both active and inactive customers "
+                "to preserve the original customer population."
+            )
+
+            st.divider()
+
+            st.caption("BEFORE LAUNCH")
+
+            st.write("3 Aug – 27 Sep 2026")
+
+            st.caption("AFTER LAUNCH")
+
+            st.write("28 Sep – 22 Nov 2026")
+
+            return page, None, None, None, None, None
+
+        # Forecast page uses its own city selection
+        if page == "Demand Forecast":
+
+            st.caption("HISTORICAL PERIOD")
+
+            st.write("28 Sep – 22 Nov 2026")
+
+            st.caption("FORECAST PERIOD")
+
+            st.write("23 Nov – 20 Dec 2026")
+
+            st.divider()
+
+            st.caption("SELECTED MODEL")
+
+            st.write("14-day moving average")
+
+            st.divider()
+
+            return page, None, None, None, None, None
+
+        # Transaction filters for overview and unit economics
         st.subheader("Filters")
 
         city_options = sorted(
@@ -163,17 +212,14 @@ def render_sidebar(metrics, calendar):
 
         st.write("28 Sep – 22 Nov 2026")
 
-        st.caption(
-            "8 weeks · 4 cities · 28 stores"
-        )
+        st.caption("8 weeks · 4 cities · 28 stores")
 
         st.caption(
             "Night delivery covers orders placed "
             "from midnight to 4 AM IST, excluding 4 AM."
         )
 
-    return page,cities, hour_band, weeks, experiment_group, stores
-
+        return page, cities, hour_band, weeks, experiment_group, stores
 
 def render_header(page,cities, hour_band, weeks, experiment_group):
 
@@ -711,6 +757,28 @@ def main():
         experiment_group,
         stores
     ) = render_sidebar(metrics, calendar)
+    if page == "Demand Forecast":
+
+        render_forecast_page()
+
+        st.caption(
+            "Zippto Night Owl Analytics · "
+            "Four-week night demand forecast"
+        )
+
+        return
+
+    if page == "Customer Behaviour":
+
+        render_customer_page()
+
+        st.caption(
+            "Zippto Night Owl Analytics · "
+            "Customer behaviour and daytime spillover analysis"
+        )
+
+        return
+
     if page == "Experiment Analysis":
 
         render_experiment_page()
@@ -722,6 +790,12 @@ def main():
         )
 
         return
+
+    if not cities:
+
+        st.info("Select at least one city to view results.")
+
+        st.stop()
     if not cities:
 
         st.info("Select at least one city to view results.")

@@ -788,3 +788,344 @@ def fee_recovery_chart(recovery_pct):
     )
 
     return format_chart(fig, height=350)
+
+def customer_behavior_chart(summary, metric):
+
+    if metric == "Daytime orders":
+
+        pre_column = "pre_orders_per_user"
+        post_column = "post_orders_per_user"
+        axis_title = "Daytime orders per customer"
+        text_format = "%{y:.3f}"
+
+    elif metric == "Daytime GMV":
+
+        pre_column = "pre_gmv_per_user"
+        post_column = "post_gmv_per_user"
+        axis_title = "Daytime GMV per customer (₹)"
+        text_format = "₹%{y:,.2f}"
+
+    elif metric == "Active customer rate":
+
+        pre_column = "pre_active_pct"
+        post_column = "post_active_pct"
+        axis_title = "Active customers (%)"
+        text_format = "%{y:.2f}%"
+
+    else:
+
+        raise ValueError("Unknown customer behaviour metric")
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=summary["customer_segment"],
+            y=summary[pre_column],
+            name="Before launch",
+            marker_color=DAY_COLOR,
+            texttemplate=text_format,
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>"
+                + text_format
+                + "<extra>Before launch</extra>"
+            )
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            x=summary["customer_segment"],
+            y=summary[post_column],
+            name="After launch",
+            marker_color=PRIMARY,
+            texttemplate=text_format,
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>"
+                + text_format
+                + "<extra>After launch</extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=370)
+
+    maximum = max(
+        summary[pre_column].max(),
+        summary[post_column].max()
+    )
+
+    fig.update_layout(
+        barmode="group",
+        bargap=0.40,
+        bargroupgap=0.08
+    )
+
+    fig.update_yaxes(
+        title=axis_title,
+        range=[0, max(maximum * 1.20, 1)]
+    )
+
+    return fig
+
+def repeat_behavior_chart(behavior):
+
+    data = behavior.copy()
+
+    data["group_label"] = data["experiment_group"].map({
+        "control": "Control",
+        "free_delivery": "Free delivery"
+    })
+
+    colors = {
+        "control": DAY_COLOR,
+        "free_delivery": PRIMARY
+    }
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=data["group_label"],
+            y=data["repeat_rate_pct"],
+            marker_color=[
+                colors[group]
+                for group in data["experiment_group"]
+            ],
+            texttemplate="%{y:.2f}%",
+            textposition="outside",
+            cliponaxis=False,
+            width=0.48,
+            hovertemplate=(
+                "%{x}<br>"
+                "Repeat rate: %{y:.2f}%"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=330)
+
+    fig.update_yaxes(
+        title="Repeat rate among night buyers",
+        ticksuffix="%",
+        range=[0, 105]
+    )
+
+    fig.update_layout(showlegend=False)
+
+    return fig
+
+def demand_forecast_chart(historical, forecast):
+
+    history = historical.groupby(
+        "order_date"
+    )["night_orders"].sum().reset_index()
+
+    predictions = forecast.groupby(
+        "forecast_date"
+    )["predicted_orders"].sum().reset_index()
+
+    history = history.sort_values("order_date")
+
+    predictions = predictions.sort_values("forecast_date")
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=history["order_date"],
+            y=history["night_orders"],
+            name="Historical demand",
+            mode="lines+markers",
+            line=dict(
+                color=PRIMARY,
+                width=2.5
+            ),
+            marker=dict(size=4),
+            hovertemplate=(
+                "%{x|%d %b %Y}<br>"
+                "Actual orders: %{y:,.0f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=history["order_date"],
+            y=history["night_orders"].rolling(7).mean(),
+            name="7-day historical average",
+            mode="lines",
+            line=dict(
+                color=DAY_COLOR,
+                width=3
+            ),
+            hovertemplate=(
+                "%{x|%d %b %Y}<br>"
+                "Average orders: %{y:,.1f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=predictions["forecast_date"],
+            y=predictions["predicted_orders"],
+            name="Forecast demand",
+            mode="lines",
+            line=dict(
+                color="#F59E0B",
+                width=3,
+                dash="dash"
+            ),
+            hovertemplate=(
+                "%{x|%d %b %Y}<br>"
+                "Forecast orders: %{y:,.1f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.add_vrect(
+        x0=predictions["forecast_date"].min(),
+        x1=predictions["forecast_date"].max(),
+        fillcolor="#F59E0B",
+        opacity=0.06,
+        line_width=0,
+        layer="below"
+    )
+
+    fig = format_chart(fig, height=420)
+
+    fig.update_xaxes(
+        title="Order date",
+        tickformat="%d %b"
+    )
+
+    fig.update_yaxes(
+        title="Night orders",
+        tickformat=","
+    )
+
+    fig.update_layout(
+        hovermode="x unified"
+    )
+
+    return fig
+
+def model_accuracy_chart(accuracy):
+
+    fig = go.Figure()
+
+    colors = {
+        7: DAY_COLOR,
+        28: PRIMARY
+    }
+
+    for horizon in [7, 28]:
+
+        data = accuracy[
+            accuracy["horizon_days"] == horizon
+        ].sort_values("model")
+
+        fig.add_trace(
+            go.Bar(
+                x=data["model"],
+                y=data["wape_pct"],
+                name=f"{horizon}-day horizon",
+                marker_color=colors[horizon],
+                texttemplate="%{y:.2f}%",
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate=(
+                    "%{x}<br>"
+                    "WAPE: %{y:.2f}%"
+                    "<extra>%{fullData.name}</extra>"
+                )
+            )
+        )
+
+    fig = format_chart(fig, height=360)
+
+    fig.update_layout(
+        barmode="group",
+        bargap=0.32
+    )
+
+    fig.update_yaxes(
+        title="Weighted absolute percentage error",
+        ticksuffix="%",
+        range=[0, accuracy["wape_pct"].max() * 1.25]
+    )
+
+    return fig
+
+def scenario_profitability_chart(scenarios):
+
+    data = scenarios.sort_values(
+        "demand_change_pct"
+    ).copy()
+
+    colors = [
+        POSITIVE if value >= 0 else NEGATIVE
+        for value in data["contribution_margin"]
+    ]
+
+    labels = [
+        f"{value:+.0f}%"
+        for value in data["demand_change_pct"]
+    ]
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=labels,
+            y=data["contribution_margin"],
+            marker_color=colors,
+            text=[
+                f"₹{value / 100000:.2f} L"
+                if value >= 0
+                else f"-₹{abs(value) / 100000:.2f} L"
+                for value in data["contribution_margin"]
+            ],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "Demand change: %{x}<br>"
+                "Contribution: ₹%{y:,.2f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=380)
+
+    maximum = max(
+        data["contribution_margin"].abs().max(),
+        1
+    )
+
+    fig.update_yaxes(
+        title="Forecast contribution (₹)",
+        zeroline=True,
+        zerolinecolor="#64748B",
+        range=[
+            min(data["contribution_margin"].min(), 0)
+            - maximum * 0.15,
+            max(data["contribution_margin"].max(), 0)
+            + maximum * 0.15
+        ]
+    )
+
+    fig.update_xaxes(
+        title="Demand change from base forecast"
+    )
+
+    return fig
