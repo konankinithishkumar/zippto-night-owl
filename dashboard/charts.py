@@ -441,3 +441,164 @@ def filter_calendar(calendar, cities, weeks, stores):
         & calendar["launch_week"].isin(weeks)
         & calendar["store_id"].isin(stores)
     ].copy()
+
+def contribution_waterfall(financials):
+
+    labels = [
+        "Goods<br>margin",
+        "Delivery<br>fee",
+        "Net<br>revenue",
+        "Rider<br>cost",
+        "Packaging",
+        "Variable<br>contribution",
+        "Store<br>cost",
+        "Final<br>contribution"
+    ]
+
+    values = [
+        financials["goods_margin"],
+        financials["delivery_fee"],
+        0,
+        -financials["rider_cost"],
+        -financials["packaging_cost"],
+        0,
+        -financials["store_cost"],
+        0
+    ]
+
+    measures = [
+        "relative",
+        "relative",
+        "total",
+        "relative",
+        "relative",
+        "total",
+        "relative",
+        "total"
+    ]
+
+    display_values = [
+        financials["goods_margin"],
+        financials["delivery_fee"],
+        financials["net_revenue"],
+        -financials["rider_cost"],
+        -financials["packaging_cost"],
+        financials["variable_margin"],
+        -financials["store_cost"],
+        financials["contribution_margin"]
+    ]
+
+    text_labels = [
+        f"₹{value:.2f}" if value >= 0
+        else f"-₹{abs(value):.2f}"
+        for value in display_values
+    ]
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Waterfall(
+            x=labels,
+            y=values,
+            measure=measures,
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            connector=dict(
+                line=dict(
+                    color="#CBD5E1",
+                    width=1.5
+                )
+            ),
+            increasing=dict(
+                marker=dict(color=POSITIVE)
+            ),
+            decreasing=dict(
+                marker=dict(color=NEGATIVE)
+            ),
+            totals=dict(
+                marker=dict(color=PRIMARY)
+            ),
+            hovertemplate=(
+                "%{x}<br>"
+                "%{text}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=420)
+
+    fig.update_layout(
+        showlegend=False,
+        waterfallgap=0.32
+    )
+
+    fig.update_yaxes(
+        title="INR per delivered order",
+        zeroline=True,
+        zerolinecolor="#64748B",
+        zerolinewidth=1
+    )
+
+    return fig
+
+def break_even_chart(summary):
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=summary["city"],
+            y=summary["actual_orders"],
+            name="Actual night orders",
+            marker_color=PRIMARY,
+            text=summary["actual_orders"],
+            texttemplate="%{text:,.0f}",
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>"
+                "Actual orders: %{y:,.0f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            x=summary["city"],
+            y=summary["break_even_orders"],
+            name="Break-even orders",
+            marker_color="#F59E0B",
+            text=summary["break_even_orders"],
+            texttemplate="%{text:,.0f}",
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>"
+                "Break-even orders: %{y:,.0f}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=380)
+
+    maximum = summary[
+        ["actual_orders", "break_even_orders"]
+    ].max().max()
+
+    fig.update_layout(
+        barmode="group",
+        bargap=0.3,
+        bargroupgap=0.08
+    )
+
+    fig.update_yaxes(
+        title="Night orders",
+        tickformat=",",
+        range=[0, max(maximum * 1.18, 1)]
+    )
+
+    return fig

@@ -5,6 +5,7 @@ import streamlit as st
 from dashboard.data_loader import load_dashboard_data
 
 from dashboard.styles import apply_styles
+from dashboard.unit_economics_page import render_unit_economics
 
 from dashboard.metrics import (
     filter_data,
@@ -49,6 +50,17 @@ def render_sidebar(metrics, calendar):
         st.markdown(
             '<div class="brand-caption">NIGHT OWL ANALYTICS</div>',
             unsafe_allow_html=True
+        )
+
+        st.divider()
+
+        page = st.radio(
+            "Navigation",
+            options=[
+                "Executive Overview",
+                "Unit Economics"
+            ],
+            label_visibility="collapsed"
         )
 
         st.divider()
@@ -139,10 +151,10 @@ def render_sidebar(metrics, calendar):
             "from midnight to 4 AM IST, excluding 4 AM."
         )
 
-    return cities, hour_band, weeks, experiment_group, stores
+    return page,cities, hour_band, weeks, experiment_group, stores
 
 
-def render_header(cities, hour_band, weeks, experiment_group):
+def render_header(page,cities, hour_band, weeks, experiment_group):
 
     launch_date = date(2026, 9, 28)
 
@@ -186,7 +198,7 @@ def render_header(cities, hour_band, weeks, experiment_group):
     )
 
     st.markdown(
-        '<div class="dashboard-title">Executive Overview</div>',
+        f'<div class="dashboard-title">{page}</div>',
         unsafe_allow_html=True
     )
 
@@ -670,9 +682,14 @@ def main():
 
         st.stop()
 
-    cities, hour_band, weeks, experiment_group, stores = (
-        render_sidebar(metrics, calendar)
-    )
+    (
+        page,
+        cities,
+        hour_band,
+        weeks,
+        experiment_group,
+        stores
+    ) = render_sidebar(metrics, calendar)
 
     if not cities:
 
@@ -681,6 +698,7 @@ def main():
         st.stop()
 
     render_header(
+        page,
         cities,
         hour_band,
         weeks,
@@ -752,40 +770,53 @@ def main():
         include_unallocated_cost
     )
 
-    store_summary = summarize_performance(
-        filtered_metrics,
-        filtered_calendar,
-        ["city", "store_id"],
-        include_unallocated_cost
-    )
+    if page == "Executive Overview":
 
-    render_kpis(kpis)
+        store_summary = summarize_performance(
+            filtered_metrics,
+            filtered_calendar,
+            ["city", "store_id"],
+            include_unallocated_cost
+        )
 
-    render_business_insight(
-        kpis,
-        city_summary
-    )
+        render_kpis(kpis)
 
-    render_performance_charts(
-        filtered_metrics,
-        city_summary
-    )
+        render_business_insight(
+            kpis,
+            city_summary
+        )
 
-    render_operational_charts(
-        filtered_metrics
-    )
+        render_performance_charts(
+            filtered_metrics,
+            city_summary
+        )
 
-    render_financial_summary(kpis)
+        render_operational_charts(
+            filtered_metrics
+        )
 
-    st.divider()
+        render_financial_summary(kpis)
 
-    render_store_performance(
-        store_summary
-    )
+        st.divider()
 
-    st.divider()
+        render_store_performance(
+            store_summary
+        )
 
-    render_metric_definitions()
+        st.divider()
+
+        render_metric_definitions()
+
+    elif page == "Unit Economics":
+
+        render_unit_economics(
+            filtered_metrics,
+            city_summary,
+            filtered_calendar,
+            unallocated_cost,
+            experiment_group,
+            hour_band
+        )
 
     st.caption(
         "Zippto Night Owl Analytics · "

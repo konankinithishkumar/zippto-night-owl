@@ -194,3 +194,123 @@ def filter_calendar(calendar, cities, weeks, stores):
         & calendar["launch_week"].isin(weeks)
         & calendar["store_id"].isin(stores)
     ].copy()
+
+def calculate_unit_economics(metrics, unallocated_cost=0):
+
+    orders = metrics["total_orders"].sum()
+
+    if orders <= 0:
+        raise ValueError("No delivered orders available")
+
+    total_store_cost = (
+        metrics["allocated_store_cost"].sum()
+        + unallocated_cost
+    )
+
+    variable_margin = metrics["variable_margin"].sum()
+
+    contribution_margin = variable_margin - total_store_cost
+
+    financials = {
+        "orders": int(orders),
+        "gmv": metrics["total_gmv"].sum() / orders,
+        "discount": metrics["total_discount"].sum() / orders,
+        "goods_margin": metrics["goods_margin"].sum() / orders,
+        "delivery_fee": metrics["delivery_fee"].sum() / orders,
+        "net_revenue": metrics["net_revenue"].sum() / orders,
+        "rider_cost": metrics["rider_cost"].sum() / orders,
+        "packaging_cost": metrics["packaging_cost"].sum() / orders,
+        "variable_margin": variable_margin / orders,
+        "store_cost": total_store_cost / orders,
+        "contribution_margin": contribution_margin / orders,
+        "refund_amount": metrics["total_refunds"].sum() / orders,
+        "total_store_cost": total_store_cost,
+        "total_contribution": contribution_margin
+    }
+
+    calculated_margin = (
+        financials["net_revenue"]
+        - financials["rider_cost"]
+        - financials["packaging_cost"]
+        - financials["store_cost"]
+    )
+
+    if not np.isclose(
+        calculated_margin,
+        financials["contribution_margin"],
+        rtol=0,
+        atol=0.01
+    ):
+        raise ValueError("Dashboard margin reconciliation failed")
+
+    return financials
+
+def calculate_city_break_even(metrics, calendar):
+
+    night_metrics = metrics[
+        metrics["hour_band"] == "Night"
+    ]
+
+    demand = night_metrics.groupby("city").agg(
+        actual_orders=("total_orders", "sum"),
+        variable_margin=("variable_margin", "sum")
+    ).reset_index()
+
+    costs = calendar.groupby("city").agg(
+        store_nights=("store_nights", "sum"),
+        total_store_cost=("total_store_cost", "sum")
+    ).reset_index()
+
+    summary = costs.merge(
+        demand,
+        on="city",
+        how="left",
+        validate="one_to_one"
+    )
+
+    summary["actual_orders"] = (
+        summary["actual_orders"].fillna(0)
+    )
+
+    summary["variable_margin"] = (
+        summary["variable_margin"].fillna(0)
+    )
+
+    summary["variable_margin_per_order"] = (
+        summary["variable_margin"]
+        / summary["actual_orders"].replace(0, np.nan)
+    )
+
+    positive_margin = summary["variable_margin_per_order"] > 0
+
+    summary["break_even_orders"] = np.nan
+
+    summary.loc[positive_margin, "break_even_orders"] = np.ceil(
+        summary.loc[positive_margin, "total_store_cost"]
+        / summary.loc[positive_margin, "variable_margin_per_order"]
+    )
+
+    summary["additional_orders"] = (
+        summary["break_even_orders"]
+        - summary["actual_orders"]
+    ).clip(lower=0)
+
+    summary["required_growth_pct"] = (
+        summary["additional_orders"]
+        / summary["actual_orders"].replace(0, np.nan)
+        * 100
+    )
+
+    summary["current_orders_per_store_night"] = (
+        summary["actual_orders"]
+        / summary["store_nights"]
+    )
+
+    summary["required_orders_per_store_night"] = (
+        summary["break_even_orders"]
+        / summary["store_nights"]
+    )
+
+    return summary.sort_values(
+        "required_growth_pct"
+    ).reset_index(drop=True)
