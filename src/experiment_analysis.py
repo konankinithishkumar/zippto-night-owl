@@ -1675,7 +1675,7 @@ def main():
     decomposition_results = decompose_margin_impact(
         users,
         economics
-    )  
+    )
     weekly_users = create_weekly_dataset(
         users,
         economics
