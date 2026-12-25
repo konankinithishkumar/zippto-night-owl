@@ -1,12 +1,25 @@
+from datetime import date, timedelta
+
 import streamlit as st
 
 from dashboard.data_loader import load_dashboard_data
 
+from dashboard.styles import apply_styles
+
 from dashboard.metrics import (
     filter_data,
+    filter_calendar,
     calculate_kpis,
     calculate_unallocated_cost,
+    summarize_performance,
     format_currency
+)
+
+from dashboard.charts import (
+    weekly_demand_chart,
+    city_profitability_chart,
+    order_composition_chart,
+    delivery_performance_chart
 )
 
 
@@ -18,12 +31,25 @@ st.set_page_config(
 )
 
 
-def render_sidebar(metrics):
+CHART_CONFIG = {
+    "displayModeBar": False,
+    "responsive": True
+}
+
+
+def render_sidebar(metrics, calendar):
 
     with st.sidebar:
 
-        st.title("Zippto")
-        st.caption("NIGHT OWL ANALYTICS")
+        st.markdown(
+            '<div class="brand">Zippto</div>',
+            unsafe_allow_html=True
+        )
+
+        st.markdown(
+            '<div class="brand-caption">NIGHT OWL ANALYTICS</div>',
+            unsafe_allow_html=True
+        )
 
         st.divider()
 
@@ -72,9 +98,16 @@ def render_sidebar(metrics):
             metrics["city"].isin(cities)
         ]
 
-        if hour_band != "All":
+        if hour_band == "Night":
+
+            available_stores = calendar[
+                calendar["city"].isin(cities)
+            ]
+
+        elif hour_band == "Day":
+
             available_stores = available_stores[
-                available_stores["hour_band"] == hour_band
+                available_stores["hour_band"] == "Day"
             ]
 
         store_options = sorted(
@@ -93,15 +126,76 @@ def render_sidebar(metrics):
 
         st.divider()
 
-        st.caption("Observation period")
+        st.caption("DATA COVERAGE")
+
         st.write("28 Sep – 22 Nov 2026")
 
         st.caption(
-            "Night orders are placed between "
-            "00:00 and 04:00 IST, excluding 04:00."
+            "8 weeks · 4 cities · 28 stores"
+        )
+
+        st.caption(
+            "Night delivery covers orders placed "
+            "from midnight to 4 AM IST, excluding 4 AM."
         )
 
     return cities, hour_band, weeks, experiment_group, stores
+
+
+def render_header(cities, hour_band, weeks, experiment_group):
+
+    launch_date = date(2026, 9, 28)
+
+    start_date = launch_date + timedelta(
+        weeks=weeks[0] - 1
+    )
+
+    end_date = launch_date + timedelta(
+        weeks=weeks[-1],
+        days=-1
+    )
+
+    period = (
+        f"{start_date.strftime('%d %b')} – "
+        f"{end_date.strftime('%d %b %Y')}"
+    )
+
+    if len(cities) == 4:
+        city_label = "All cities"
+    elif len(cities) == 1:
+        city_label = cities[0]
+    else:
+        city_label = f"{len(cities)} cities"
+
+    if hour_band == "All":
+        band_label = "All hours"
+    else:
+        band_label = f"{hour_band} orders"
+
+    group_labels = {
+        "All": "All groups",
+        "control": "Control",
+        "free_delivery": "Free delivery"
+    }
+
+    group_label = group_labels[experiment_group]
+
+    st.markdown(
+        '<div class="section-label">BUSINESS PERFORMANCE</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="dashboard-title">Executive Overview</div>',
+        unsafe_allow_html=True
+    )
+
+    st.caption(
+        f"{period}  ·  {city_label}  ·  "
+        f"{band_label}  ·  {group_label}"
+    )
+
+    st.write("")
 
 
 def render_kpis(kpis):
@@ -111,49 +205,280 @@ def render_kpis(kpis):
     first.metric(
         label="Delivered orders",
         value=f"{kpis['orders']:,}",
-        border=True,
-        help="Total delivered orders in the selected period."
+        help="Total delivered orders within the selected filters."
     )
 
     second.metric(
         label="Gross merchandise value",
         value=format_currency(kpis["gmv"]),
-        border=True,
-        help="Total order value before discounts and refunds."
+        help="Total GMV before discounts and refunds."
     )
 
     third.metric(
         label="Average order value",
         value=format_currency(kpis["aov"]),
-        border=True,
-        help="Gross merchandise value divided by orders."
+        help="Total GMV divided by delivered orders."
     )
 
     fourth, fifth, sixth = st.columns(3)
 
-    fourth.metric(
-        label="Contribution per order",
-        value=format_currency(kpis["cm_per_order"]),
-        border=True,
-        help="Contribution after rider, packaging and store costs."
-    )
+    margin = kpis["cm_per_order"]
+
+    if margin < 0:
+        margin_color = "#DC4C64"
+    elif margin > 0:
+        margin_color = "#059669"
+    else:
+        margin_color = "#172033"
+
+    with fourth:
+
+        st.markdown(
+            f"""
+            <div style="
+                background-color: white;
+                border: 1px solid #E5E7EB;
+                border-radius: 14px;
+                padding: 18px 20px;
+                box-shadow: 0 2px 5px rgba(15,23,42,0.035);
+            ">
+                <div style="
+                    color: #64748B;
+                    font-size: 14px;
+                    margin-bottom: 5px;
+                ">
+                    Contribution per order
+                </div>
+                <div style="
+                    color: {margin_color};
+                    font-size: 30px;
+                    font-weight: 650;
+                ">
+                    {format_currency(margin)}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
     fifth.metric(
         label="Repeat customer rate",
         value=f"{kpis['repeat_rate']:.2f}%",
-        border=True,
-        help="Customers with at least two orders in the selection."
+        help=(
+            "Percentage of purchasing customers with "
+            "two or more orders within the selection."
+        )
     )
 
     sixth.metric(
         label="On-time delivery",
         value=f"{kpis['on_time_pct']:.2f}%",
-        border=True,
-        help="Orders delivered within their individual promise."
+        help=(
+            "Percentage of orders delivered within "
+            "their individual promised duration."
+        )
+    )
+
+def render_business_insight(kpis, city_summary):
+
+    margin = kpis["total_margin"]
+    margin_per_order = kpis["cm_per_order"]
+
+    valid_cities = city_summary.dropna(
+        subset=["cm_per_order"]
+    )
+
+    if margin < 0:
+
+        message = (
+            f"The selected orders generated a contribution loss of "
+            f"<b>{format_currency(abs(margin))}</b>, "
+            f"averaging "
+            f"<b>{format_currency(abs(margin_per_order))}</b> "
+            f"per order."
+        )
+
+    elif margin > 0:
+
+        message = (
+            f"The selected orders generated "
+            f"<b>{format_currency(margin)}</b> in contribution, "
+            f"averaging "
+            f"<b>{format_currency(margin_per_order)}</b> "
+            f"per order."
+        )
+
+    else:
+
+        message = "The selected orders are at contribution break-even."
+
+    if len(valid_cities) > 1:
+
+        best = valid_cities.loc[
+            valid_cities["cm_per_order"].idxmax()
+        ]
+
+        worst = valid_cities.loc[
+            valid_cities["cm_per_order"].idxmin()
+        ]
+
+        loss_count = (
+            valid_cities["cm_per_order"] < 0
+        ).sum()
+
+        if loss_count == len(valid_cities):
+
+            message += (
+                f" All {len(valid_cities)} selected cities "
+                f"are loss-making. "
+                f"<b>{best['city']}</b> is closest to "
+                f"break-even at "
+                f"<b>{format_currency(best['cm_per_order'])}</b> "
+                f"per order, while "
+                f"<b>{worst['city']}</b> records the largest "
+                f"loss per order at "
+                f"<b>{format_currency(worst['cm_per_order'])}</b>."
+            )
+
+        elif loss_count == 0:
+
+            message += (
+                f" All selected cities have non-negative contribution. "
+                f"<b>{best['city']}</b> leads at "
+                f"<b>{format_currency(best['cm_per_order'])}</b> "
+                f"per order."
+            )
+
+        else:
+
+            message += (
+                f" {loss_count} of {len(valid_cities)} "
+                f"selected cities are loss-making. "
+                f"<b>{best['city']}</b> leads at "
+                f"<b>{format_currency(best['cm_per_order'])}</b> "
+                f"per order, while "
+                f"<b>{worst['city']}</b> records the lowest "
+                f"contribution at "
+                f"<b>{format_currency(worst['cm_per_order'])}</b>."
+            )
+
+    st.markdown(
+        f"""
+        <div class="insight-box">
+            <b>Key insight</b><br>
+            {message}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+def render_performance_charts(metrics, city_summary):
+
+    st.subheader("Demand and profitability")
+
+    left, right = st.columns([1.2, 1])
+
+    with left:
+
+        with st.container(border=True):
+
+            st.markdown("#### Weekly order trend")
+
+            st.caption(
+                "Delivered orders across selected launch weeks"
+            )
+
+            figure = weekly_demand_chart(metrics)
+
+            st.plotly_chart(
+                figure,
+                width="stretch",
+                config=CHART_CONFIG
+            )
+
+    with right:
+
+        with st.container(border=True):
+
+            st.markdown("#### City profitability")
+
+            st.caption(
+                "Contribution margin per delivered order"
+            )
+
+            chart_data = city_summary.dropna(
+                subset=["cm_per_order"]
+            )
+
+            if not chart_data.empty:
+
+                figure = city_profitability_chart(
+                    chart_data
+                )
+
+                st.plotly_chart(
+                    figure,
+                    width="stretch",
+                    config=CHART_CONFIG
+                )
+
+            else:
+
+                st.info("No city profitability data available.")
+
+
+def render_operational_charts(metrics):
+
+    st.subheader("Order mix and delivery performance")
+
+    left, right = st.columns([1, 1.4])
+
+    with left:
+
+        with st.container(border=True):
+
+            figure, chart_title = order_composition_chart(
+                metrics
+            )
+
+            st.markdown(f"#### {chart_title}")
+
+            st.caption(
+                "Distribution of orders within the current selection"
+            )
+
+            st.plotly_chart(
+                figure,
+                width="stretch",
+                config=CHART_CONFIG
+            )
+
+    with right:
+
+        with st.container(border=True):
+
+            st.markdown("#### On-time delivery by city")
+
+            st.caption(
+                "Percentage delivered within the promised duration"
+            )
+
+            figure = delivery_performance_chart(metrics)
+
+            st.plotly_chart(
+                figure,
+                width="stretch",
+                config=CHART_CONFIG
+            )
+
+    st.caption(
+        "Delivery promises differ by hour band. "
+        "Day orders have a 10-minute promise and "
+        "night orders have a 15-minute promise."
     )
 
 
-def render_summary(kpis):
+def render_financial_summary(kpis):
 
     st.subheader("Financial and customer summary")
 
@@ -166,7 +491,8 @@ def render_summary(kpis):
 
     second.metric(
         "Net GMV",
-        format_currency(kpis["net_gmv"])
+        format_currency(kpis["net_gmv"]),
+        help="Gross merchandise value after refunds."
     )
 
     third.metric(
@@ -176,11 +502,160 @@ def render_summary(kpis):
 
     fourth.metric(
         "Refund rate",
-        f"{kpis['refund_rate']:.2f}%"
+        f"{kpis['refund_rate']:.2f}%",
+        help="Refunded GMV as a percentage of total GMV."
     )
 
 
+def render_store_performance(store_summary):
+
+    st.subheader("Store performance")
+
+    st.caption(
+        "Compare individual stores or select a store "
+        "from the sidebar for a detailed view."
+    )
+
+    data = store_summary[
+        [
+            "city",
+            "store_id",
+            "orders",
+            "gmv",
+            "aov",
+            "contribution_margin",
+            "cm_per_order",
+            "on_time_pct",
+            "refund_rate_pct"
+        ]
+    ].copy()
+
+    data = data.sort_values(
+        "cm_per_order",
+        ascending=True
+    ).reset_index(drop=True)
+
+    st.dataframe(
+        data,
+        width="stretch",
+        hide_index=True,
+        column_config={
+
+            "city": st.column_config.TextColumn(
+                "City"
+            ),
+
+            "store_id": st.column_config.TextColumn(
+                "Store ID"
+            ),
+
+            "orders": st.column_config.NumberColumn(
+                "Orders",
+                format="%d"
+            ),
+
+            "gmv": st.column_config.NumberColumn(
+                "GMV",
+                format="₹%.2f"
+            ),
+
+            "aov": st.column_config.NumberColumn(
+                "AOV",
+                format="₹%.2f"
+            ),
+
+            "contribution_margin": st.column_config.NumberColumn(
+                "Contribution",
+                format="₹%.2f"
+            ),
+
+            "cm_per_order": st.column_config.NumberColumn(
+                "CM / Order",
+                format="₹%.2f"
+            ),
+
+            "on_time_pct": st.column_config.ProgressColumn(
+                "On-time",
+                format="%.2f%%",
+                min_value=0,
+                max_value=100
+            ),
+
+            "refund_rate_pct": st.column_config.NumberColumn(
+                "Refund rate",
+                format="%.2f%%"
+            )
+        }
+    )
+
+    st.download_button(
+        label="Download store performance",
+        data=data.to_csv(index=False).encode("utf-8-sig"),
+        file_name="zippto_store_performance.csv",
+        mime="text/csv"
+    )
+
+
+def render_metric_definitions():
+
+    with st.expander("Metric definitions and methodology"):
+
+        st.markdown(
+            """
+            **Delivered orders**
+
+            Unique delivered orders after removing duplicates,
+            test transactions and cancellations.
+
+            **Gross merchandise value**
+
+            Total merchandise value before discounts and refunds.
+
+            **Net GMV**
+
+            Gross merchandise value minus reconciled refunds.
+
+            **Average order value**
+
+            Total GMV divided by delivered orders.
+
+            **Contribution margin**
+
+            22% of discounted GMV plus delivery fees,
+            less rider costs, packaging and night store expenses.
+            The primary calculation follows the supplied cost sheet.
+
+            **Repeat customer rate**
+
+            Customers placing at least two orders divided by all
+            purchasing customers within the selected filters.
+
+            **On-time delivery**
+
+            Orders delivered within their individual promised
+            duration divided by total delivered orders.
+
+            **Refund rate**
+
+            Refunded merchandise value divided by total GMV.
+
+            **Night delivery**
+
+            Orders placed from 00:00 inclusive to 04:00 exclusive,
+            using Indian Standard Time.
+
+            **Experiment group**
+
+            Financial metrics filtered by experiment group use
+            allocated store costs. Experiment treatment effects
+            are evaluated separately using all assigned customers.
+            """
+        )
+
+
 def main():
+
+    apply_styles()
 
     try:
 
@@ -196,14 +671,7 @@ def main():
         st.stop()
 
     cities, hour_band, weeks, experiment_group, stores = (
-        render_sidebar(metrics)
-    )
-
-    st.title("Executive Overview")
-
-    st.caption(
-        "Post-launch performance across demand, "
-        "profitability and customer behaviour."
+        render_sidebar(metrics, calendar)
     )
 
     if not cities:
@@ -211,6 +679,13 @@ def main():
         st.info("Select at least one city to view results.")
 
         st.stop()
+
+    render_header(
+        cities,
+        hour_band,
+        weeks,
+        experiment_group
+    )
 
     filtered_metrics = filter_data(
         metrics,
@@ -227,6 +702,13 @@ def main():
         hour_band,
         weeks,
         experiment_group,
+        stores
+    )
+
+    filtered_calendar = filter_calendar(
+        calendar,
+        cities,
+        weeks,
         stores
     )
 
@@ -247,23 +729,68 @@ def main():
 
     if kpis is None:
 
-        st.info("No orders match the selected filters.")
+        st.info("No delivered orders match the selected filters.")
+
+        if unallocated_cost > 0:
+
+            st.warning(
+                "Fixed night operating expenses still apply. "
+                f"Total expense is {format_currency(unallocated_cost)}."
+            )
 
         st.stop()
 
-    st.divider()
+    include_unallocated_cost = (
+        hour_band != "Day"
+        and experiment_group == "All"
+    )
+
+    city_summary = summarize_performance(
+        filtered_metrics,
+        filtered_calendar,
+        ["city"],
+        include_unallocated_cost
+    )
+
+    store_summary = summarize_performance(
+        filtered_metrics,
+        filtered_calendar,
+        ["city", "store_id"],
+        include_unallocated_cost
+    )
 
     render_kpis(kpis)
 
+    render_business_insight(
+        kpis,
+        city_summary
+    )
+
+    render_performance_charts(
+        filtered_metrics,
+        city_summary
+    )
+
+    render_operational_charts(
+        filtered_metrics
+    )
+
+    render_financial_summary(kpis)
+
     st.divider()
 
-    render_summary(kpis)
+    render_store_performance(
+        store_summary
+    )
 
     st.divider()
+
+    render_metric_definitions()
 
     st.caption(
-        "Financial values are in INR. "
-        "All metrics use cleaned, delivered orders."
+        "Zippto Night Owl Analytics · "
+        "28 September – 22 November 2026 · "
+        "All monetary values in INR"
     )
 
 

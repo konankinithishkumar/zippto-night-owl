@@ -114,3 +114,83 @@ def format_currency(value):
         return f"{sign}₹{amount / 100000:.2f} L"
 
     return f"{sign}₹{amount:,.2f}"
+
+
+def summarize_performance(
+    metrics,
+    calendar,
+    dimensions,
+    include_unallocated_cost
+):
+
+    summary = metrics.groupby(
+        dimensions
+    ).agg(
+        orders=("total_orders", "sum"),
+        gmv=("total_gmv", "sum"),
+        contribution_margin=("contribution_margin", "sum"),
+        on_time_orders=("on_time_orders", "sum"),
+        refunds=("total_refunds", "sum")
+    ).reset_index()
+
+    if include_unallocated_cost:
+
+        costs = calendar.groupby(
+            dimensions
+        )["unallocated_store_cost"].sum().reset_index()
+
+        summary = summary.merge(
+            costs,
+            on=dimensions,
+            how="outer",
+            validate="one_to_one"
+        )
+
+        numeric_columns = [
+            "orders",
+            "gmv",
+            "contribution_margin",
+            "on_time_orders",
+            "refunds",
+            "unallocated_store_cost"
+        ]
+
+        summary[numeric_columns] = (
+            summary[numeric_columns].fillna(0)
+        )
+
+        summary["contribution_margin"] = (
+            summary["contribution_margin"]
+            - summary["unallocated_store_cost"]
+        )
+
+    valid_orders = summary["orders"].replace(0, np.nan)
+
+    summary["aov"] = (
+        summary["gmv"] / valid_orders
+    )
+
+    summary["cm_per_order"] = (
+        summary["contribution_margin"] / valid_orders
+    )
+
+    summary["on_time_pct"] = (
+        summary["on_time_orders"] / valid_orders * 100
+    )
+
+    summary["refund_rate_pct"] = (
+        summary["refunds"]
+        / summary["gmv"].replace(0, np.nan)
+        * 100
+    )
+
+    return summary
+
+
+def filter_calendar(calendar, cities, weeks, stores):
+
+    return calendar[
+        calendar["city"].isin(cities)
+        & calendar["launch_week"].isin(weeks)
+        & calendar["store_id"].isin(stores)
+    ].copy()
