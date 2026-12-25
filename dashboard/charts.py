@@ -602,3 +602,189 @@ def break_even_chart(summary):
     )
 
     return fig
+
+def experiment_comparison_chart(control, treatment, unit):
+
+    values = [control, treatment]
+
+    labels = ["Control", "Free delivery"]
+
+    if unit == "%":
+
+        text_labels = [
+            f"{value:.2f}%" for value in values
+        ]
+
+    elif unit == "₹":
+
+        text_labels = [
+            f"₹{value:.2f}" if value >= 0
+            else f"-₹{abs(value):.2f}"
+            for value in values
+        ]
+
+    else:
+
+        text_labels = [
+            f"{value:.4f}" for value in values
+        ]
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=labels,
+            y=values,
+            marker_color=[DAY_COLOR, PRIMARY],
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            width=0.48,
+            hovertemplate=(
+                "%{x}<br>"
+                "%{text}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig = format_chart(fig, height=330)
+
+    maximum = max(abs(control), abs(treatment), 0.01)
+
+    lower = min(0, control, treatment)
+    upper = max(0, control, treatment)
+
+    fig.update_yaxes(
+        range=[
+            lower - maximum * 0.12,
+            upper + maximum * 0.18
+        ],
+        zeroline=True,
+        zerolinecolor="#94A3B8"
+    )
+
+    fig.update_layout(showlegend=False)
+
+    return fig
+
+def novelty_effect_chart(weekly):
+
+    data = weekly.sort_values("launch_week")
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=data["launch_week"],
+            y=data["relative_lift_pct"],
+            mode="lines+markers+text",
+            name="Frequency lift",
+            line=dict(
+                color=PRIMARY,
+                width=3
+            ),
+            marker=dict(
+                size=9,
+                color=PRIMARY
+            ),
+            text=[
+                f"{value:.2f}%"
+                for value in data["relative_lift_pct"]
+            ],
+            textposition="top center",
+            fill="tozeroy",
+            fillcolor="rgba(79,70,229,0.08)",
+            hovertemplate=(
+                "Week %{x}<br>"
+                "Frequency lift: %{y:.2f}%"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.add_vline(
+        x=4.5,
+        line_width=1.5,
+        line_dash="dash",
+        line_color="#94A3B8"
+    )
+
+    fig.add_hline(
+        y=0,
+        line_width=1,
+        line_color="#64748B"
+    )
+
+    fig = format_chart(fig, height=380)
+
+    fig.update_xaxes(
+        title="Launch week",
+        tickmode="linear",
+        dtick=1,
+        range=[0.6, 8.4]
+    )
+
+    minimum = min(data["relative_lift_pct"].min(), 0)
+    maximum = max(data["relative_lift_pct"].max(), 0)
+
+    fig.update_yaxes(
+        title="Relative frequency lift",
+        ticksuffix="%",
+        range=[minimum - 4, maximum + 7]
+    )
+
+    fig.update_layout(showlegend=False)
+
+    return fig
+
+def fee_recovery_chart(recovery_pct):
+
+    unrecovered = 100 - recovery_pct
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Pie(
+            labels=[
+                "Recovered contribution",
+                "Unrecovered fee revenue"
+            ],
+            values=[
+                recovery_pct,
+                unrecovered
+            ],
+            hole=0.70,
+            sort=False,
+            textinfo="percent",
+            marker=dict(
+                colors=[POSITIVE, NEGATIVE],
+                line=dict(
+                    color="white",
+                    width=3
+                )
+            ),
+            hovertemplate=(
+                "%{label}<br>"
+                "%{percent}"
+                "<extra></extra>"
+            )
+        )
+    )
+
+    fig.update_layout(
+        annotations=[
+            dict(
+                text=(
+                    f"<b>{recovery_pct:.2f}%</b>"
+                    "<br>Recovered"
+                ),
+                x=0.5,
+                y=0.5,
+                font_size=19,
+                showarrow=False
+            )
+        ]
+    )
+
+    return format_chart(fig, height=350)

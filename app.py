@@ -6,7 +6,7 @@ from dashboard.data_loader import load_dashboard_data
 
 from dashboard.styles import apply_styles
 from dashboard.unit_economics_page import render_unit_economics
-
+from dashboard.experiment_page import render_experiment_page
 from dashboard.metrics import (
     filter_data,
     filter_calendar,
@@ -58,11 +58,32 @@ def render_sidebar(metrics, calendar):
             "Navigation",
             options=[
                 "Executive Overview",
-                "Unit Economics"
+                "Unit Economics",
+                "Experiment Analysis"
             ],
             label_visibility="collapsed"
         )
 
+        if page == "Experiment Analysis":
+
+            st.divider()
+
+            st.caption("EXPERIMENT POPULATION")
+
+            st.write("All assigned customers")
+
+            st.caption(
+                "Transaction filters are disabled on this page "
+                "to preserve the randomized population."
+            )
+
+            st.divider()
+
+            st.caption("EXPERIMENT PERIOD")
+
+            st.write("28 Sep – 22 Nov 2026")
+
+            return page, None, None, None, None, None
         st.divider()
 
         st.subheader("Filters")
@@ -690,7 +711,17 @@ def main():
         experiment_group,
         stores
     ) = render_sidebar(metrics, calendar)
+    if page == "Experiment Analysis":
 
+        render_experiment_page()
+
+        st.caption(
+            "Zippto Night Owl Analytics · "
+            "Randomized experiment · "
+            "28 September – 22 November 2026"
+        )
+
+        return
     if not cities:
 
         st.info("Select at least one city to view results.")

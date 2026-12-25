@@ -1576,6 +1576,60 @@ def export_experiment_datasets(users, weekly_users):
 
     print("Experiment dataset validation passed")
 
+def create_assignment_report(users):
+
+    control = users[
+        users["experiment_group"] == "control"
+    ]
+
+    treatment = users[
+        users["experiment_group"] == "free_delivery"
+    ]
+
+    control_count = len(control)
+    treatment_count = len(treatment)
+
+    expected = len(users) / 2
+
+    srm = stats.chisquare(
+        f_obs=[control_count, treatment_count],
+        f_exp=[expected, expected]
+    )
+
+    active_counts = [
+        treatment["pre_active"].sum(),
+        control["pre_active"].sum()
+    ]
+
+    group_counts = [
+        treatment_count,
+        control_count
+    ]
+
+    _, activity_p_value = proportions_ztest(
+        active_counts,
+        group_counts
+    )
+
+    city_table = pd.crosstab(
+        users["city"],
+        users["experiment_group"]
+    )
+
+    city_test = stats.chi2_contingency(city_table)
+
+    return pd.DataFrame([{
+        "total_users": len(users),
+        "control_users": control_count,
+        "treatment_users": treatment_count,
+        "non_night_users": (users["night_orders"] == 0).sum(),
+        "srm_p_value": srm.pvalue,
+        "city_balance_p_value": city_test.pvalue,
+        "control_pre_active": control["pre_active"].mean(),
+        "treatment_pre_active": treatment["pre_active"].mean(),
+        "activity_p_value": activity_p_value
+    }])
+
 
 def main():
 
@@ -1777,6 +1831,7 @@ def main():
     )
 
     reports = {
+        "experiment_assignment_summary.csv": create_assignment_report(users),
         "experiment_summary.csv": experiment_summary,
         "adjusted_effects.csv": adjusted_results,
         "weekly_effects.csv": weekly_results,

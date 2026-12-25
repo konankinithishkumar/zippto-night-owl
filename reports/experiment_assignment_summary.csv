@@ -1,0 +1,2 @@
+total_users,control_users,treatment_users,non_night_users,srm_p_value,city_balance_p_value,control_pre_active,treatment_pre_active,activity_p_value
+42000,20902,21098,33032,0.33887923920748797,0.4924894781041237,0.8576691225720027,0.8681865579675798,0.0017256125093098923
