@@ -401,7 +401,7 @@ def render_scenario_simulator(city_forecast):
 
         if result["contribution"] < 0:
 
-            st.error(
+            st.warning(
                 f"At {growth_pct:+d}% demand change, "
                 f"the selected operations would still lose "
                 f"{format_currency(abs(result['contribution']))}."

@@ -9,6 +9,7 @@ from dashboard.unit_economics_page import render_unit_economics
 from dashboard.experiment_page import render_experiment_page
 from dashboard.customer_page import render_customer_page
 from dashboard.forecast_page import render_forecast_page
+from dashboard.ask_data_page import render_ask_page
 from dashboard.metrics import (
     filter_data,
     filter_calendar,
@@ -62,13 +63,70 @@ def render_sidebar(metrics, calendar):
                 "Unit Economics",
                 "Experiment Analysis",
                 "Customer Behaviour",
-                "Demand Forecast"
+                "Demand Forecast",
+                "Ask the Data",
             ],
             label_visibility="collapsed"
         )
 
         st.divider()
+        if page == "Ask the Data":
 
+            st.caption("ANALYSIS COVERAGE")
+
+            st.write(
+                "28 Sep – 22 Nov 2026"
+            )
+
+            st.caption(
+                "Eight weeks of post-launch "
+                "business performance."
+            )
+
+            st.divider()
+
+            st.caption("AVAILABLE CITIES")
+
+            st.write("Bengaluru")
+
+            st.write("Mumbai")
+
+            st.write("Gurugram")
+
+            st.write("Hyderabad")
+
+            st.divider()
+
+            st.caption("QUESTION ENGINE")
+
+            st.write(
+                "Rule-based analytics"
+            )
+
+            st.caption(
+                "Questions are matched to "
+                "predefined business metrics "
+                "and calculated from project data."
+            )
+
+            st.divider()
+
+            st.caption("DATA PRIVACY")
+
+            st.caption(
+                "No external language model "
+                "or third-party API is used "
+                "to process questions."
+            )
+
+            return (
+                page,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
         # Experiment results use the entire randomized population
         if page == "Experiment Analysis":
 
@@ -757,6 +815,15 @@ def main():
         experiment_group,
         stores
     ) = render_sidebar(metrics, calendar)
+    if page == "Ask the Data":
+
+        render_ask_page(
+            metrics,
+            customers,
+            calendar,
+        )
+
+        return
     if page == "Demand Forecast":
 
         render_forecast_page()
